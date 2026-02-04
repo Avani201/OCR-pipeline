@@ -2,46 +2,40 @@
 
 ## How to use
 * Open a terminal and change directory (`cd`) to the root of this repo.
-* Create and activate a Python virtualenv.  Instructions for how to do this
-  vary by operating system, and for Windows can be found e.g.
+*Create and activate a Python virtual environment. Instructions for how to do this
+  vary by operating system, and for Windows can be found
   [here](https://stackoverflow.com/a/74966888).
-* Install this repo's Python dependencies in your virtualenv:
+Once activated, install the required dependencies:
   ```shell
   pip3 install -r requirements.txt
   ```
-* Set up AWS authentication for the AWS Python SDK (`boto3`), as described in
-  [these](https://boto3.amazonaws.com/v1/documentation/api/latest/guide/quickstart.html#configuration)
+* This project uses AWS Textract through the boto3 Python package.
+Before running the notebook, AWS credentials must be configured locally.
+Instructions are available here: (https://boto3.amazonaws.com/v1/documentation/api/latest/guide/quickstart.html#configuration)
   instructions.
 * Start a Jupyter notebook:
   ```shell
   jupyter notebook
   ```
-  This will start a Jupyter server and open a browser tab at the server's
-  landing page.  A link with embedded auth token will also be printed to
-  console.
 * In the Jupyter file browser, right-click the file `SQLite + walk input data
-  tree.py` and click `Open with -> Notebook`.  (Don't double-click.)
+  tree.py` and click `Open with -> Notebook`.  
 * Read through the instructions in that notebook, running the code cells as you
   go.
-  + You can either use the copy of the database that I sent you, or you can
-    optionally follow the instructions to re-create the database by re-running
-    Textract on all the input PDFs (takes a while).
-  + Afterwards, you will be guided to re-run the downstream logic on the
-    Textract responses, writing the results to a directory tree rooted at
-    `csv_out/`.
+* Near the top of the notebook, update the following variables:
+  + DB_PATH = Path("textract_responses.db")
+  + INPUT_ROOT_DIR = Path("Your_Input_PDF_Folder")
+  + OUTPUT_ROOT_DIR = Path("csv_out")
+    - INPUT_ROOT_DIR should point to the folder containing the PDFs you want to process.
+    - OUTPUT_ROOT_DIR is where the resulting CSV files will be written
+* The notebook includes a flag:
+  + recreate_database_of_textract_responses = False
+  + Set this to False if you want to reuse an existing Textract database.
+  + Set this to True if you are processing a new set of PDFs and want to rerun Textract.
+* Run all cells in the notebook fro top to bottom
+  - When the notebook finishes the Textract responses will be stored in the SQLite database
+  - The final CSV output will appear in the output directory
+ 
+## Notes on Design Choice
+Originally, this pipeline used an AWS Lambda function that processed PDFs immediately when uploaded to S3. That approach made iteration slow and expensive, since Textract had to be rerun every time.
 
-## Appendix: Notes on re-architect
-Previously, a Lambda job listened for the Object Create event in your S3 bucket
-(triggered whenever you upload a file), and that Lambda job would run the new
-file through Textract, receive the response, run a certain bunch of logic on
-the response in-memory, and write a CSV file elsewhere in S3.  The Textract
-response itself was not saved, and the way to rerun the pipeline was to
-re-upload the files.
-
-After reworking the code, everything except Textract runs locally, and the
-Textract responses are saved in a local database.  This makes the pipeline
-simpler to configure (no need for event-based programming, or to pay for Lambda
-and friends) and rerun, and makes changing the logic much faster: the Textract
-responses are reused and only the downstream logic is rerun; this takes about
-25 seconds on my machine, whereas calling on Textract on all input PDFs took 96
-minutes and cost AWS credits.
+The current design stores Textract results locally in a database. This allows the parsing and CSV-generation logic to be rerun quickly without repeating OCR. On my machine, rerunning the downstream logic takes under a minute, compared to over an hour for reprocessing all PDFs with Textract.
